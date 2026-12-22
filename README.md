@@ -44,7 +44,7 @@ Works with Netflix, Prime Video, Disney+, Hulu, HBO Max, Apple TV, Paramount+, P
 
 ## What you need
 
-- A Fire TV Stick (tested on the Fire TV Stick 4K Max)
+- A Fire TV Stick that takes outside apps. Made and tested on the Fire TV Stick 4K Max; the 4K Plus, the Fire TV Cube, the first Fire TV Stick HD and older sticks take outside apps too. **Not the three newest sticks:** the Fire TV Stick 4K Select, the 2026 Fire TV Stick HD and the 2026 Fire TV Stick 4K. Amazon closed them to outside apps. Not sure which one you have? On the TV open Settings, then My Fire TV, then About: a software version that starts with 1 is one of the closed ones.
 - An iPhone or Android phone, as the remote
 - A free [Cloudflare](https://dash.cloudflare.com/sign-up) account, where your own copy runs
 - A free [TMDB](https://www.themoviedb.org/settings/api) key, the film database
@@ -62,7 +62,7 @@ Press the button and follow Cloudflare's steps. When it asks for secrets, fill i
 
 | Secret | What to put |
 |---|---|
-| `HOUSE_KEY` | Any phrase you like. Your phones enter it once. |
+| `HOUSE_KEY` | A phrase of four words or more that a stranger could not guess. It is the lock on your Our Screen. Your phones enter it once. After ten wrong tries the door stays shut for an hour. |
 | `TMDB_KEY` | Your TMDB API key. |
 | `STICK_TOKEN` | A long random word. The Fire Stick app uses it to talk to your server. |
 | `OMDB_KEY` | Optional. A free [OMDb](https://www.omdbapi.com/apikey.aspx) key shows real IMDb ratings. Without it you see TMDB's ratings. |

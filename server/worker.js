@@ -2491,7 +2491,22 @@ async function keyHash(env) {
 }
 const PAGE_HEAD = (title) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0e0f13"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Our Screen"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>' + title + '</title><link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap" rel="stylesheet"><style>' + SETUP_CSS + '</style></head><body>';
 const SETUP_CSS = 'body{background:#0e0f13;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0;padding:max(28px,env(safe-area-inset-top)) 20px 60px}main{max-width:560px;margin:auto}.brand{display:flex;align-items:center;gap:10px;font-family:"DM Serif Display",serif;font-size:26px;margin-bottom:28px}.brand .lgo{width:22px;height:26px}h1{font-size:28px;margin:0 0 8px}p{color:#a8abb5;line-height:1.45;margin:0 0 18px}label{display:block;font-size:14px;color:#a8abb5;margin:18px 0 6px}input[type=text],input[type=password]{width:100%;box-sizing:border-box;background:#1b1d24;border:1px solid #2c2f39;border-radius:12px;color:#fff;font-size:17px;padding:13px 14px}button,.btn{display:inline-block;background:#e5383b;color:#fff;border:0;border-radius:999px;font-size:17px;font-weight:600;padding:13px 26px;margin-top:22px;text-decoration:none}.btn.alt{background:#2a2c34}.card{background:#16181e;border-radius:16px;padding:16px;margin:14px 0}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chip{background:#23262e;border-radius:999px;padding:8px 13px;font-size:14px;color:#d6d8de;cursor:pointer;user-select:none}.chip.y{background:#1f6b45;color:#fff}.chip.n{background:#7a2326;color:#fff;text-decoration:line-through}.small{font-size:13px;color:#7d808a}.ok{color:#5fd38d}.err{color:#ff6b6e}';
+// Wrong house keys are counted. After TRY_LIMIT in one hour the door stays shut until the next hour, so nobody can
+// sit and guess. Phones and the TV that are already in keep working: they carry the cookie and never pass here.
+const TRY_LIMIT = 10;
+async function doorTries(env) {
+  const k = 'wrong|' + Math.floor(Date.now() / 3600000);
+  try { const r = await env.DB.prepare('SELECT n FROM door WHERE k = ?').bind(k).first(); return { k, n: r ? r.n : 0 }; } catch (e) { return { k, n: 0 }; }
+}
+async function doorWrong(env, t) {
+  try {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS door (k TEXT PRIMARY KEY, n INTEGER)').run();
+    await env.DB.prepare('INSERT INTO door (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1').bind(t.k).run();
+    await env.DB.prepare('DELETE FROM door WHERE k <> ?').bind(t.k).run();
+  } catch (e) {}
+}
 function pageGate(kind) {
+  if (kind === 'locked') return PAGE_HEAD('Our Screen') + '<main><span class="brand">' + LOGO + 'Our Screen</span><h1>Too many wrong tries</h1><p>The house key was typed wrong too many times. Wait an hour, then try again. Phones and the TV that are already in keep working.</p></main></body></html>';
   const msg = kind === 'nokey' ? '<h1>Almost there</h1><p>Set a house key first: in Cloudflare, add a secret named HOUSE_KEY to this Worker (any phrase you like). Then open this page again.</p>'
     : '<h1>Welcome</h1><p>Enter your house key once. This phone remembers it.</p>' + (kind === 'wrong' ? '<p class="err">That key did not match.</p>' : '') + '<form method="post" action="/join"><label for="k">House key</label><input id="k" name="k" type="password" autocomplete="current-password" required><button type="submit">Continue</button></form>';
   return PAGE_HEAD('Our Screen') + '<main><span class="brand">' + LOGO + 'Our Screen</span>' + msg + '</main></body></html>';
@@ -2543,13 +2558,23 @@ export default {
       if (!kh) return html(pageGate('nokey'), 503);
       const keyCookie = 'os_k=' + kh + '; Path=/; Max-Age=34560000; SameSite=Lax; Secure; HttpOnly';
       if (path === '/join' && req.method === 'POST') {
+        const door = await doorTries(env);
+        if (door.n >= TRY_LIMIT) return html(pageGate('locked'), 429);
         const fd = await req.formData().catch(() => null);
         if (fd && String(fd.get('k') || '') === env.HOUSE_KEY) return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': keyCookie } });
+        await doorWrong(env, door);
         return html(pageGate('wrong'), 403);
       }
+      const hasKey = ((req.headers.get('cookie') || '').match(/(?:^|;\s*)os_k=([0-9a-f]{64})/) || [])[1] === kh;
       const qk = url.searchParams.get('k');
-      if (qk && (qk === env.HOUSE_KEY || (env.STICK_TOKEN && qk === env.STICK_TOKEN))) { url.searchParams.delete('k'); return new Response(null, { status: 302, headers: { location: url.pathname + url.search, 'set-cookie': keyCookie } }); }
-      if (((req.headers.get('cookie') || '').match(/(?:^|;\s*)os_k=([0-9a-f]{64})/) || [])[1] !== kh) return html(pageGate(''), 401);
+      // ?k= is also used inside the app (?k=movie), so it is only read as a key from someone who is not in yet
+      if (qk && !hasKey) {
+        const door = await doorTries(env);
+        if (door.n >= TRY_LIMIT) return html(pageGate('locked'), 429);
+        if (qk === env.HOUSE_KEY || (env.STICK_TOKEN && qk === env.STICK_TOKEN)) { url.searchParams.delete('k'); return new Response(null, { status: 302, headers: { location: url.pathname + url.search, 'set-cookie': keyCookie } }); }
+        await doorWrong(env, door);
+      }
+      if (!hasKey) return html(pageGate(''), 401);
       const { people: P0 } = await loadHome(env);
       // ---- setup: first run on a phone, and Settings > People and home ----
       if (path === '/m/setup' && req.method === 'POST') {

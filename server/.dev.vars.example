@@ -1,5 +1,6 @@
 # Secrets. Put the same names in Cloudflare (Worker > Settings > Variables and Secrets).
-HOUSE_KEY=pick-any-phrase-for-your-phones
+# The lock on your Our Screen: four words or more that a stranger could not guess. Each phone types it once.
+HOUSE_KEY=four-words-nobody-could-guess
 TMDB_KEY=your-free-key-from-themoviedb.org
 STICK_TOKEN=a-long-random-word-also-in-firestick/relay-token.txt
 # Optional: real IMDb ratings (free key at omdbapi.com)
