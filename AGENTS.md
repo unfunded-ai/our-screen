@@ -4,7 +4,7 @@ Read this before changing anything here. Add to it whenever you change the code.
 
 ## What this is
 
-Our Screen is a home screen for a Fire TV Stick with a phone remote. This repository is the public copy, given away at [boing.land/our-screen](https://boing.land/our-screen/). The README is written for the people who install it.
+Our Screen is a home screen for a Fire TV Stick with a phone remote. This repository is the public copy, given away at [unfunded.ai/our-screen](https://unfunded.ai/our-screen/). The README is written for the people who install it.
 
 - `server/worker.js` · the whole server, one Cloudflare Worker: the TV pages (`/tv`), the phone pages (`/m`), the film data and the link between phone and stick. Styles are in `server/tv.css` and `server/phone.css`.
 - `firestick/` · the small Android app for the stick (Java), built with `build.ps1`.

@@ -12,7 +12,7 @@ You pay for Netflix, Prime Video, Disney+, Hulu, HBO Max. To find something to w
 
 **Our Screen takes over that home screen.** Everything new and good on the services you already pay for sits side by side, in the same rows. Search once and it tells you where a film streams. Press Play and you land on the film itself, not on the app's front page. Everyone in the house gets their own picks, and your phone becomes the remote, with a real keyboard.
 
-No ads. No tracking. No account with anyone. It runs on your own free Cloudflare account, and it is yours.
+No ads. No tracking. No account with us. It runs on your own free Cloudflare account, and it is yours.
 
 <p align="center"><img src="docs/phone.webp" alt="The phone as the remote: arrows, OK and real typing" width="260"></p>
 
@@ -100,7 +100,7 @@ The Fire Stick app is a small home screen that shows Our Screen and listens to y
 ## Questions
 
 **Do I still need my streaming subscriptions?**
-Yes. Our Screen shows what is on the services you already pay for, and Play opens their own app. It does not stream anything itself.
+Yes. Our Screen shows what is on the services you already pay for, and Play opens their own app. It does not stream films or series itself.
 
 **Does it cost anything?**
 No. It runs on Cloudflare's free plan, and the film database key from TMDB is free too.
@@ -127,11 +127,12 @@ Yes. Our Screen is an app on the stick. Remove it like any other app and everyth
 
 ## Credits
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data is provided by JustWatch through TMDB.
+This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data is provided by JustWatch through TMDB. Wikidata (CC0) helps find the film in each service. Trailers are on YouTube. Ratings, when switched on, come from OMDb (CC BY-NC 4.0). Channel logos come from Wikimedia Commons, and each belongs to its channel. Weather alerts are from the U.S. National Weather Service and earthquakes from the U.S. Geological Survey. Live video inside Our Screen is played with hls.js (Apache License 2.0). Daily picks, when switched on, are built with Llama by Meta, on Cloudflare's AI.
+
 Our Screen is not affiliated with Amazon, Netflix, Disney, Apple or any streaming service. All names belong to their owners. The pictures show a made-up household.
 
 ---
 
 <p align="center"><a href="https://unfunded.ai/our-screen/"><b>unfunded.ai/our-screen</b></a> · <a href="https://unfunded.ai/apps/">All the apps</a> · <a href="https://unfunded.ai/journal/">Journal</a> · <a href="LICENSE">License</a></p>
 
-<p align="center">Free for personal use (PolyForm Noncommercial 1.0.0): read it, change it, share it, just don't sell it.<br>Made at <a href="https://unfunded.ai"><b>unfunded.ai</b></a>. Real software by one person.</p>
+<p align="center">Free for personal use (PolyForm Noncommercial 1.0.0): read it, change it, share it, just don't sell it.<br>Made at <a href="https://unfunded.ai"><b>unfunded.ai</b></a>. Real software by one person. AI writes the code: <a href="https://unfunded.ai/about/">how it is made</a>.</p>
