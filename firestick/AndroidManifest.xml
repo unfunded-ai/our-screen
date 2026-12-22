@@ -2,8 +2,8 @@
 <!-- build.ps1 renames the app id (default land.boing.ourscreen.open). The Java code lives in land.boing.ourscreen. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="land.boing.ourscreen.tv"
-    android:versionCode="33"
-    android:versionName="0.33">
+    android:versionCode="35"
+    android:versionName="0.35">
 
     <uses-sdk android:minSdkVersion="25" android:targetSdkVersion="28" />
 

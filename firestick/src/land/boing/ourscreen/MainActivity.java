@@ -161,6 +161,28 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** A button from the phone remote, handed straight to the page, exactly as if it came from the real remote. */
+    boolean press(String name) {
+        final int code;
+        switch (name) {
+            case "UP": code = KeyEvent.KEYCODE_DPAD_UP; break;
+            case "DOWN": code = KeyEvent.KEYCODE_DPAD_DOWN; break;
+            case "LEFT": code = KeyEvent.KEYCODE_DPAD_LEFT; break;
+            case "RIGHT": code = KeyEvent.KEYCODE_DPAD_RIGHT; break;
+            case "ENTER": code = KeyEvent.KEYCODE_DPAD_CENTER; break;
+            case "BACK": code = KeyEvent.KEYCODE_BACK; break;
+            default: return false;
+        }
+        return ui.post(new Runnable() {
+            public void run() {
+                if (web == null || !front) return;
+                long now = android.os.SystemClock.uptimeMillis();
+                dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
+                dispatchKeyEvent(new KeyEvent(now, android.os.SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0));
+            }
+        });
+    }
+
     /** A phone pressed Got it on an emergency alert: the TV leaves the alert screen too. */
     void alertClosed(final boolean home) {
         ui.post(new Runnable() {
@@ -218,7 +240,7 @@ public class MainActivity extends Activity {
         public boolean alertDone(boolean resume) { RemoteService s = RemoteService.me; return s != null && s.alertDone(resume); }
 
         @JavascriptInterface
-        public String version() { return "0.33"; }
+        public String version() { return "0.35"; }
     }
 
     @Override

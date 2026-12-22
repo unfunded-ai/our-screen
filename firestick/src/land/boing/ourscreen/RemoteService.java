@@ -34,6 +34,7 @@ public class RemoteService extends Service {
     static final String RELAY_URL = Config.SERVER.replaceFirst("^http", "ws") + "/tv/api/remote";
     private ExecutorService work;
     private volatile LgTv tv;
+    private ExecutorService tvWork;     // everything that waits for the TV's Wi-Fi line, so a silent TV never holds up the arrows
     private volatile boolean running;
     private Thread relayThread;
     private volatile Ws relay;
@@ -56,16 +57,18 @@ public class RemoteService extends Service {
         startForeground(1, buildNotification());
         me = this;
         work = Executors.newSingleThreadExecutor();
+        tvWork = Executors.newSingleThreadExecutor();
         later = Executors.newSingleThreadScheduledExecutor();
         String host = getSharedPreferences("os", MODE_PRIVATE).getString("tv_host", readAsset("lg-host.txt", ""));
         tv = new LgTv(host, readAsset("lg-key.txt", ""), readAsset("lg-pairing.json", "{}"));
-        work.execute(() -> { boolean up = tv.warm(); Log.i(TAG, "TV line " + (up ? "ready" : "NOT ready")); if (up) rememberMac(); else findTv(); });
+        tvWork.execute(() -> { boolean up = tv.warm(); Log.i(TAG, "TV line " + (up ? "ready" : "NOT ready")); if (up) rememberMac(); else findTv(); });
         android.content.IntentFilter onOff = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
         onOff.addAction(Intent.ACTION_SCREEN_ON);
         registerReceiver(screen, onOff);
         Typing.refresh(this, true);   // the server's list (typing roads, profile names) is fetched right away, not at the first need
         later.scheduleAtFixedRate(this::ytCheck, 30, 15, TimeUnit.SECONDS);
         later.scheduleAtFixedRate(this::pauseWatch, 60, 60, TimeUnit.SECONDS);
+        later.scheduleAtFixedRate(() -> tvWork.execute(this::tvCheck), 20, 20, TimeUnit.SECONDS);
         running = true;
         relayThread = new Thread(this::relayLoop, "os-relay");
         relayThread.setDaemon(true);
@@ -92,7 +95,7 @@ public class RemoteService extends Service {
                 Log.i(TAG, "phone line ready");
                 later.execute(() -> tell(stateLine()));   // the phone's Power button shows whether the TV is on
                 wait = 1000;
-                work.execute(() -> { if (tv.warm()) rememberMac(); else findTv(); });
+                tvWork.execute(() -> { if (tv.warm()) rememberMac(); else findTv(); });
                 while (running && line.isOpen()) {
                     if (closed.await(20, TimeUnit.SECONDS)) break;
                     if (SystemClock.elapsedRealtime() - line.lastRx > 65000) { Log.w(TAG, "phone line went silent"); break; }
@@ -179,7 +182,7 @@ public class RemoteService extends Service {
             int secs = 0;
             try { secs = Integer.parseInt(key.substring(5).trim()); } catch (Exception e) { }
             String r = secs == 0 ? "nothing" : MediaListener.skip(this, secs);
-            if (!r.equals("ok")) ok = tv.button(secs < 0 ? "REWIND" : "FASTFORWARD"); else ok = true;
+            if (!r.equals("ok")) ok = press(secs < 0 ? "REWIND" : "FASTFORWARD"); else ok = true;
             Log.i(TAG, "press SKIP " + secs + " result=" + r + " ok=" + ok);
             return;
         }
@@ -209,20 +212,69 @@ public class RemoteService extends Service {
         if (SystemClock.elapsedRealtime() - t0 > 4000 && STALE_KEYS.contains(key)) { Log.i(TAG, "press " + key + " dropped, it waited too long"); return; }
         switch (key) {
             case "BACK": ok = backOrReturn(); break;
-            case "UP": case "DOWN": case "LEFT": case "RIGHT": case "REWIND": case "MUTE":
-                ok = tv.button(key); break;
-            case "OK": ok = tv.button("ENTER"); break;
-            case "FORWARD": ok = tv.button("FASTFORWARD"); break;
-            case "VOLUP": ok = tv.button("VOLUMEUP"); break;
-            case "VOLDOWN": ok = tv.button("VOLUMEDOWN"); break;
+            case "UP": case "DOWN": case "LEFT": case "RIGHT": case "REWIND":
+                ok = press(key); break;
+            case "OK": ok = press("ENTER"); break;
+            case "FORWARD": ok = press("FASTFORWARD"); break;
+            case "MUTE": volume(key, "MUTE", t0); return;
+            case "VOLUP": volume(key, "VOLUMEUP", t0); return;
+            case "VOLDOWN": volume(key, "VOLUMEDOWN", t0); return;
             case "PLAYPAUSE": ok = mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); break;
             case "HOME": ok = goHome(); break;
-            case "WARM": ok = tv.warm(); break;
+            case "WARM": ok = true; tvWork.execute(() -> tv.warm()); break;
             default: Log.w(TAG, "unknown press: " + key); ok = false;
         }
         Log.i(TAG, "press " + key + " ok=" + ok + " ms=" + (SystemClock.elapsedRealtime() - t0));
-        if (!ok && STALE_KEYS.contains(key)) later.execute(this::findTv);   // the TV did not answer: perhaps it has a new address
+        if (!ok && STALE_KEYS.contains(key)) { missed(); tvWork.execute(this::findTv); }   // the TV did not answer: perhaps it has a new address
     }
+
+    /**
+     * One button, by the shortest road. The TV's Wi-Fi line can drop without a word, so it is used only where nothing else works:
+     *   Our Screen in front: straight into Our Screen. Back anywhere else: the helper's own Back. Neither needs the TV's Wi-Fi.
+     *   Arrows and OK in another app: through the TV. Android lets no app press those in another app, and Amazon blocks the
+     *   debugging door (127.0.0.1:5555) for apps on purpose since Fire OS 7.6.6.9. Do not try that road again.
+     */
+    private boolean press(String name) {
+        if (name.equals("WARM")) return tv.warm();
+        MainActivity page = MainActivity.me;
+        if (MainActivity.front && page != null && page.press(name)) return true;
+        if (name.equals("BACK")) {
+            FreshService h = FreshService.me;
+            if (h != null && h.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) return true;
+        }
+        return tv.button(name);
+    }
+
+    /** Volume and mute belong to the TV, so they still use its Wi-Fi line, on their own thread. */
+    private void volume(final String key, final String name, final long t0) {
+        tvWork.execute(() -> {
+            if (SystemClock.elapsedRealtime() - t0 > 4000) { Log.i(TAG, "press " + key + " dropped, it waited too long"); return; }
+            boolean ok = tv.button(name);
+            Log.i(TAG, "press " + key + " ok=" + ok + " ms=" + (SystemClock.elapsedRealtime() - t0));
+            if (!ok) { missed(); findTv(); }
+        });
+    }
+
+    private volatile long missedAt;
+    /** Tells the phone that a press did not arrive, once in a while, not for every press. */
+    private void missed() {
+        long now = SystemClock.elapsedRealtime();
+        if (missedAt != 0 && now - missedAt < 6000) return;
+        missedAt = now;
+        say("The TV is not answering on the Wi-Fi. If it stays like this, unplug the TV for 30 seconds.");
+    }
+
+    /** Every 20 seconds while the TV is on: is its line still alive? A dead one is replaced before it is needed. */
+    private void tvCheck() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (readAsset("lg-key.txt", "").length() == 0) return;   // no LG TV was paired: there is no line to check
+            if (pm == null || !pm.isInteractive() || tvWasOff) return;
+            if (!tv.check()) findTv();
+        } catch (Exception e) { Log.w(TAG, "TV check: " + e); }
+    }
+
+
 
     private static final List<String> STALE_KEYS = Arrays.asList("UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "REWIND", "FORWARD", "VOLUP", "VOLDOWN", "MUTE");
 
@@ -340,11 +392,43 @@ public class RemoteService extends Service {
             }
         } catch (Exception e) { Log.w(TAG, "looking for the TV failed: " + e); }
         LgTv old = tv;
+        if (found == null && old != null) found = sweep(old.host());
         if (found == null || old == null || found.equals(old.host())) { Log.i(TAG, "looking for the TV: " + (found == null ? "no answer" : "same address")); return; }
         getSharedPreferences("os", MODE_PRIVATE).edit().putString("tv_host", found).apply();
         tv = new LgTv(found, readAsset("lg-key.txt", ""), readAsset("lg-pairing.json", "{}"));
         old.shutdown();
         Log.i(TAG, "the TV has a new address: " + found);
+    }
+
+    /**
+     * The stick and the TV can sit on two different home networks (a mesh and the router's own), and the question above cannot cross between them. So the TV's own
+     * network is looked through for something that answers on the LG TV's port. A few seconds, at most once every 10 minutes.
+     */
+    private String sweep(String host) {
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || !pm.isInteractive() || !host.matches("192\\.168\\.\\d+\\.\\d+")) return null;
+        final String net = host.substring(0, host.lastIndexOf('.') + 1);
+        final java.util.concurrent.ConcurrentLinkedQueue<String> hits = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        ExecutorService many = Executors.newFixedThreadPool(24);
+        for (int i = 2; i < 255; i++) {
+            final String a = net + i;
+            many.execute(() -> {
+                try (java.net.Socket s = new java.net.Socket()) {
+                    s.connect(new java.net.InetSocketAddress(a, 3000), 500);
+                    hits.add(a);
+                } catch (Exception e) { }
+            });
+        }
+        many.shutdown();
+        try { many.awaitTermination(9, TimeUnit.SECONDS); } catch (InterruptedException e) { return null; }
+        // Only the TV that already knows our key counts.
+        for (String a : hits) {
+            LgTv t = new LgTv(a, readAsset("lg-key.txt", ""), readAsset("lg-pairing.json", "{}"));
+            boolean ours = t.warm();
+            t.shutdown();
+            if (ours) return a;
+        }
+        return null;
     }
 
     /**
@@ -374,7 +458,7 @@ public class RemoteService extends Service {
                     if (quiet && soundPlaying()) { Log.i(TAG, "follow-up skipped, already playing"); return; }
                     if (act.length() > 0 && !act.equals(FreshService.lastScreenClass)) { Log.i(TAG, "follow-up skipped, screen is " + FreshService.lastScreenClass); return; }
                     if (fid.length() > 0 && !FreshService.focusedIs(fid, fw)) { Log.i(TAG, "follow-up skipped, " + fid + " is not highlighted"); return; }
-                    work.execute(() -> Log.i(TAG, "follow-up " + name + " ok=" + tv.button(name)));
+                    work.execute(() -> Log.i(TAG, "follow-up " + name + " ok=" + press(name)));
                 }, at, TimeUnit.MILLISECONDS);
             }
         } catch (Exception e) {
@@ -454,11 +538,11 @@ public class RemoteService extends Service {
             Log.i(TAG, "back: showing=" + showing + " opened=" + opened);
             if (showing.length() == 0 || showing.equals(opened)) {
                 // THE RULE: Back always goes ONE step back. See Back.
-                if (Back.staysInApp(this, opened)) { Log.i(TAG, "back: left to " + opened + " (the rule: always the app's own Back)"); return tv.button("BACK"); }
+                if (Back.staysInApp(this, opened)) { Log.i(TAG, "back: left to " + opened + " (the rule: always the app's own Back)"); return press("BACK"); }
                 return Launch.showOurScreen(this);
             }
         }
-        return tv.button("BACK");
+        return press("BACK");
     }
 
     // ---- The TV is switched on: Our Screen opens by itself ----
@@ -579,7 +663,7 @@ public class RemoteService extends Service {
                 r = "ok";
             } else {
                 FreshService h = FreshService.me;
-                r = h == null ? "off" : h.typeText(text, how == null ? null : how.optJSONObject("grid"), name -> tv.button(name));
+                r = h == null ? "off" : h.typeText(text, how == null ? null : how.optJSONObject("grid"), this::press);
             }
         }
         Log.i(TAG, "type letters=" + text.length() + " result=" + r);
@@ -596,7 +680,7 @@ public class RemoteService extends Service {
     /** One real button press through the TV, done in line with the presses from the phone (never two at once). */
     private boolean tvKey(String name) {
         try {
-            return work.submit(() -> "WARM".equals(name) ? tv.warm() : tv.button(name)).get(6, TimeUnit.SECONDS);
+            return work.submit(() -> press(name)).get(12, TimeUnit.SECONDS);
         } catch (Exception e) {
             Log.w(TAG, "tv key " + name + " failed: " + e);
             return false;
@@ -778,6 +862,7 @@ public class RemoteService extends Service {
         if (relayThread != null) relayThread.interrupt();
         if (later != null) later.shutdownNow();
         if (work != null) work.shutdownNow();
+        if (tvWork != null) tvWork.shutdownNow();
         if (tv != null) tv.shutdown();
         super.onDestroy();
     }
