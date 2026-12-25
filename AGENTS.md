@@ -43,3 +43,15 @@ All in `server/worker.js`. No new app for the stick is needed.
 - **The two YouTube rows are off Home.** The helpers `ytList`, `ytTile` and `ytNext` are still in the file, unused for now.
 
 Checked on a local copy with stand-in film data: every page loads, the row and top-spot rules above, the switch, the hold menu on TV (held OK) and phone, and the pad with real touch events. Not yet checked on a real Fire TV Stick or a real phone.
+
+### 25 Dec 2026 · Fire Stick app 0.36: the stick finds the LG TV on its own network
+
+In `firestick/src/land/boing/ourscreen/RemoteService.java` and `firestick/AndroidManifest.xml`. The stick needs the new app (build and install again). Nothing changed in `server/`.
+
+- **Why.** A user's LG TV got a new address after a power cut and did not answer the stick's question on the network (SSDP). `findTv()` then only looked through the network of the old address, so with no old address, or an old address on another network, the TV was never found: volume, Power, Fresh start and the arrows inside other apps stayed dead until the address was set by hand.
+- **`findTv()`** now looks through the stick's own network first (`sweep(myAddress())`), then through the old address's network when that is a different one (`sameNet()`). The wait between two searches is 3 minutes (was 10).
+- **`sweep()`** accepts every home network range: 192.168.x.x, 10.x.x.x and 172.16 to 172.31 (it was 192.168.x.x only). It still looks through the last 254 addresses only, and still only a TV that accepts the stored key counts.
+- **`myAddress()`** reads the stick's Wi-Fi address. That needs the permission `ACCESS_WIFI_STATE`, added to the manifest (no question on the TV). A stick on a network cable has no Wi-Fi address, so for it only the old address's network is looked through, as before.
+- **README**, under Questions: what to do when volume and Power stop working on the phone, and when a film keeps stopping to load.
+
+Checked on one real Fire TV Stick 4K Max and LG TV, both on a 192.168.x.x network: after the install the stick logged the TV's new address by itself, and volume, mute, arrows inside another app, Back, Home and Fresh start worked from the phone. The app builds. Not checked on a real network: the 10.x.x.x and 172.16 ranges, and a first search with no address stored at all.
