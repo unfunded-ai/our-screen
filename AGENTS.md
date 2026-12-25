@@ -55,3 +55,15 @@ In `firestick/src/land/boing/ourscreen/RemoteService.java` and `firestick/Androi
 - **README**, under Questions: what to do when volume and Power stop working on the phone, and when a film keeps stopping to load.
 
 Checked on one real Fire TV Stick 4K Max and LG TV, both on a 192.168.x.x network: after the install the stick logged the TV's new address by itself, and volume, mute, arrows inside another app, Back, Home and Fresh start worked from the phone. The app builds. Not checked on a real network: the 10.x.x.x and 172.16 ranges, and a first search with no address stored at all.
+
+### 25 Dec 2026 · Back from an actor's or director's page returns to the title
+
+In `server/worker.js` only. No new app for the stick is needed.
+
+- **Why.** A user opened a film's details (the pop-up), tapped an actor to read the bio, and pressed Back. Back landed on the list page and the pop-up was gone. The TV had the same fault, and one more Back there left the page.
+- **What happens now.** When someone leaves a title pop-up for a person's page (any link with `/person/` in it), the pop-up is kept for that step of the browser history: its content, how far it was scrolled, the pop-ups under it, and on the TV the poster it was opened from. It is kept in `sessionStorage` (`os_pkr:<id>`, at most four, listed in `os_pkr_ix`) and the history step is marked with `history.replaceState({pkr:id},'')`. On the way back `restore()` puts the pop-up up again through `pkBack()`, exactly as it was. On the TV the highlight returns to the actor that was pressed, and one more Back closes the pop-up and lands on the poster. It works several steps deep.
+- **The mark is cleared at once**, so a later reload does not bring the pop-up back by mistake.
+- **Home-screen app on the phone.** The two rules that send a reopened app to Home (`visibilitychange` and `pageshow`) do nothing while the history step carries the mark.
+- The block sits in the first browser script, right after the line that opens a title from `?open=`. Search for `os_pkr_ix`.
+
+Checked on a local copy with stand-in film data, old version next to new: phone 393 wide with touch (title, actor, Back; a pop-up inside a pop-up; two steps deep; reload) and TV 1920 x 1080 with real arrow keys, OK and Back. The same change runs on one real household's server. Not yet checked on a real phone or a real Fire TV Stick with this public copy.
