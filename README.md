@@ -117,6 +117,12 @@ Nobody but you. Everything is kept in your own Cloudflare account.
 **How do emergency alerts work?**
 They cover the United States, and only your own area. They stay off until you set your home spot.
 
+**Volume and Power on the phone stopped working, but the touchpad still works. What now?**
+Volume, Power, Fresh start and the arrows inside other apps go from the stick through your LG TV, over your home network. After a power cut or a router restart the TV can get a new address. The stick looks for the TV again by itself, usually within a few minutes. If it does not come back: check that **LG Connect Apps** is on (on the TV: Settings, Network), and restart your router. With a mesh, restart the main box.
+
+**The film keeps stopping to load. Is that Our Screen?**
+No. Our Screen opens the film in the service's own app, and the picture comes straight from that service over your Wi-Fi. Restart your router first. After a power cut a stick can hold on to a far-away mesh box and a weak signal: once the Wi-Fi is fully back, unplug the stick for ten seconds and it picks the nearest box.
+
 **Can I go back to the normal Fire TV screen?**
 Yes. Our Screen is an app on the stick. Remove it like any other app and everything is as before.
 

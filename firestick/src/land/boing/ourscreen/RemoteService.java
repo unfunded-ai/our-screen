@@ -371,11 +371,11 @@ public class RemoteService extends Service {
 
     /**
      * The TV did not answer: perhaps the Wi-Fi gave it a new address (or none was set yet). Asks the network where the
-     * LG TV is and uses the new address from then on. At most once every 10 minutes; a TV that is simply off changes nothing.
+     * LG TV is and uses the new address from then on. At most once every 3 minutes; a TV that is simply off changes nothing.
      */
     private void findTv() {
         long now = SystemClock.elapsedRealtime();
-        if (lastFind != 0 && now - lastFind < 600000) return;
+        if (lastFind != 0 && now - lastFind < 180000) return;
         lastFind = now;
         String found = null;
         try (java.net.DatagramSocket ds = new java.net.DatagramSocket()) {
@@ -392,7 +392,11 @@ public class RemoteService extends Service {
             }
         } catch (Exception e) { Log.w(TAG, "looking for the TV failed: " + e); }
         LgTv old = tv;
-        if (found == null && old != null) found = sweep(old.host());
+        // Some LG TVs do not answer the question above (seen with a TV on a network cable). So the stick's own
+        // network is looked through first, then the network of the old address.
+        String mine = myAddress();
+        if (found == null) found = sweep(mine);
+        if (found == null && old != null && !sameNet(mine, old.host())) found = sweep(old.host());
         if (found == null || old == null || found.equals(old.host())) { Log.i(TAG, "looking for the TV: " + (found == null ? "no answer" : "same address")); return; }
         getSharedPreferences("os", MODE_PRIVATE).edit().putString("tv_host", found).apply();
         tv = new LgTv(found, readAsset("lg-key.txt", ""), readAsset("lg-pairing.json", "{}"));
@@ -400,13 +404,27 @@ public class RemoteService extends Service {
         Log.i(TAG, "the TV has a new address: " + found);
     }
 
+    /** The stick's own Wi-Fi address, "" when it has none. */
+    private String myAddress() {
+        try {
+            android.net.wifi.WifiManager w = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            int a = w.getConnectionInfo().getIpAddress();
+            return a == 0 ? "" : (a & 255) + "." + (a >> 8 & 255) + "." + (a >> 16 & 255) + "." + (a >> 24 & 255);
+        } catch (Exception e) { return ""; }
+    }
+
+    private static boolean sameNet(String a, String b) {
+        return a.lastIndexOf('.') > 0 && b.lastIndexOf('.') > 0 && a.substring(0, a.lastIndexOf('.')).equals(b.substring(0, b.lastIndexOf('.')));
+    }
+
     /**
      * The stick and the TV can sit on two different home networks (a mesh and the router's own), and the question above cannot cross between them. So the TV's own
-     * network is looked through for something that answers on the LG TV's port. A few seconds, at most once every 10 minutes.
+     * network is looked through for something that answers on the LG TV's port. The stick's own network is looked through the
+     * same way (see findTv). A few seconds, at most once every 3 minutes. Home networks only: 192.168.x.x, 10.x.x.x and 172.16 to 172.31.
      */
     private String sweep(String host) {
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-        if (pm == null || !pm.isInteractive() || !host.matches("192\\.168\\.\\d+\\.\\d+")) return null;
+        if (pm == null || !pm.isInteractive() || !host.matches("(192\\.168|10\\.\\d+|172\\.(1[6-9]|2\\d|3[01]))\\.\\d+\\.\\d+")) return null;
         final String net = host.substring(0, host.lastIndexOf('.') + 1);
         final java.util.concurrent.ConcurrentLinkedQueue<String> hits = new java.util.concurrent.ConcurrentLinkedQueue<>();
         ExecutorService many = Executors.newFixedThreadPool(24);
